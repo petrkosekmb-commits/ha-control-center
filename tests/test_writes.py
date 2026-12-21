@@ -34,6 +34,48 @@ class WriteTests(unittest.TestCase):
         self.assertFalse(result['isError'], result)
         return json.loads(result['content'][0]['text'])
 
+    def test_sanitized_export_masks_credentials_without_changing_original(self):
+        self.module.CONFIG["localExportRoot"] = self.temp.name
+        self.module.CONFIG["instances"].append({"name": "other", "token": "synthetic-second"})
+        original = {"views": [{"path": "main", "cards": [
+            {"url": "rtsp://demo:synthetic-url@camera.invalid/stream"},
+            {"url": "https://ha.invalid/api/webhook/synthetic-hook"},
+            {"url": "/view?refresh_token=synthetic-refresh&tab=1&sig=synthetic-sign"},
+            {"headers": {"Cookie": "synthetic-cookie", "X-Api-Key": "synthetic-key"}},
+            {"webhook_id": "synthetic-id", "content": "text synthetic-dummy and synthetic-second"},
+            {"synthetic-second": ["Basic synthetic-basic", "Bearer synthetic-bearer"]},
+        ]}]}
+        before = self.module.json_sha(original)
+        with patch.object(self.module, "dashboard_config", return_value=original):
+            exported = self.module.export_dashboard_sanitized({"instance": "test"})
+        text = Path(exported["path"]).read_text(encoding="utf-8")
+        self.assertNotIn("synthetic-", text)
+        self.assertNotIn("demo:", text)
+        self.assertIn("camera.invalid/stream", text)
+        self.assertIn("tab=1", text)
+        self.assertEqual(self.module.json_sha(original), before)
+        self.assertEqual(exported["sha256"], self.module.json_sha(json.loads(text)))
+
+    def test_sanitized_export_stops_on_key_collision(self):
+        self.module.CONFIG["localExportRoot"] = self.temp.name
+        original = {"/api/webhook/first": 1, "/api/webhook/second": 2}
+        with patch.object(self.module, "dashboard_config", return_value=original):
+            with self.assertRaises(ValueError):
+                self.module.export_dashboard_sanitized({"instance": "test"})
+        self.assertFalse(list(Path(self.temp.name).rglob("*-sanitized.json")))
+
+    def test_api_redirect_does_not_forward_authorization(self):
+        client = self.module.urllib.request
+        with patch.object(client, "urlopen") as request:
+            request.return_value.__enter__.return_value.read.return_value = b""
+            self.module.api_request(self.module.instance_for({"instance": "test"}), "/api/")
+        initial = request.call_args.args[0]
+        self.assertEqual(initial.get_header("Authorization"), "Bearer synthetic-dummy")
+        redirected = client.HTTPRedirectHandler().redirect_request(
+            initial, None, 302, "Found", {}, "https://other.invalid/api/"
+        )
+        self.assertIsNone(redirected.get_header("Authorization"))
+
     def test_direct_save_backs_up_before_write_and_reads_back(self):
         def write(item, command):
             backups = list(Path(self.temp.name).rglob('*-before-*.json'))

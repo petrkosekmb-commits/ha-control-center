@@ -1,9 +1,9 @@
 {
   "name": "kosek-control-center",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Bezpecne lokalni centrum pro Home Assistant, FVE, vozidla, Traccar a overene exporty.",
   "author": {
-    "name": "Petr Kosek"
+    "name": "petrkosekmb-commits"
   },
   "license": "MIT",
   "keywords": ["home-assistant", "energy", "fve", "tesla", "traccar", "automation"],
@@ -12,7 +12,7 @@
     "displayName": "HA Control Center",
     "shortDescription": "Bezpecna sprava Home Assistantu a techniky.",
     "longDescription": "Lokalni ridici centrum pro vice instalaci Home Assistantu. Cte entity, diagnostiku a Lovelace dashboardy, shrnuje FVE, Teslu a Traccar a provadi konkretne zadane zmeny bez dalsiho potvrzovani, se zalohou a zpetnym overenim.",
-    "developerName": "Petr Kosek",
+    "developerName": "petrkosekmb-commits",
     "category": "Productivity",
     "capabilities": ["Read", "Diagnostics", "Backup", "Write"],
     "defaultPrompt": [

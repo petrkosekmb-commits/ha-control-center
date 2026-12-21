@@ -1,4 +1,4 @@
-# HA Control Center 0.2.0
+# HA Control Center 0.3.2
 
 Lokální plugin pro Home Assistant: entity, diagnostika, FVE, Tesla, Traccar a Lovelace dashboardy. Vyžaduje Windows, Windows PowerShell 5.1 a Python 3.10 nebo novější.
 
@@ -35,7 +35,9 @@ Použijte stabilní instalační složku, nikoliv dočasnou cache pluginu. Stav 
 - `call_service` provede konkrétně požadovanou službu. Po volání ověřte stav dotčených entit.
 - Zápisy se při nejistém výsledku automaticky neopakují.
 - Zálohy zůstávají v `%LOCALAPPDATA%\KosekControlCenter\backups`. Mohou obsahovat soukromé údaje a nepatří do repozitáře.
-- Očištěný export je dostupný na výslovný požadavek; před sdílením vždy zkontrolujte obsah.
+- Očištěný export na požádání skryje nastavené tokeny, běžné přístupové parametry v odkazech, přihlášení v URL a identifikátory webhooků. Před sdílením zkontrolujte také vlastní texty, jména, adresy a názvy entit.
+
+Používejte přímo cílovou adresu Home Assistantu. Při přesměrování HTTP klient nepředává přístupový token další adrese.
 
 ## Aktualizace a název
 

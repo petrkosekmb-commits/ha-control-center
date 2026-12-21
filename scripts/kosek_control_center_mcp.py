@@ -25,7 +25,7 @@ from typing import Any
 
 
 PROTOCOL_VERSION = "2025-03-26"
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 PENDING: dict[str, dict[str, Any]] = {}
 MODULE_KEYWORDS = {
     "fve": ["fve", "solar", "pv", "photovolta", "inverter", "sunways", "solarmax", "battery", "bater"],
@@ -260,10 +260,12 @@ def connection_health(args: dict[str, Any]) -> dict[str, Any]:
 def api_request(item: dict[str, Any], path: str, method: str = "GET", payload: Any = None) -> Any:
     url = str(item["baseUrl"]).rstrip("/") + path
     data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    headers = {"Authorization": f"Bearer {item['token']}", "Accept": "application/json"}
+    headers = {"Accept": "application/json"}
     if data is not None:
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    # Bind the HA credential to this request only, including for redirects to a new host.
+    request.add_unredirected_header("Authorization", f"Bearer {item['token']}")
     try:
         with urllib.request.urlopen(request, timeout=30, context=ssl_context(item)) as response:
             raw = response.read()
@@ -606,17 +608,44 @@ def call_service(args: dict[str, Any]) -> Any:
     return confirm_service_call({"confirmation_code": prepared["confirmation_code"]})
 
 
-SENSITIVE_KEY = re.compile(r"token|password|secret|api[_-]?key|authorization|credential", re.I)
-SENSITIVE_VALUE = re.compile(r"(?i)([?&](?:token|api[_-]?key|auth|access_token)=)[^&\s]+|Bearer\s+[A-Za-z0-9._~+/=-]+")
+SENSITIVE_KEY = re.compile(r"token|password|secret|api[_-]?key|authorization|credential|cookie|webhook[_-]?id", re.I)
+SENSITIVE_VALUE = re.compile(
+    r"(?P<prefix>[?&#](?:(?:access|refresh|auth)[_-]?)?token=|"
+    r"[?&#](?:api[_-]?key|auth|password|secret|signature|sig)=|/api/webhook/)[^&\s#]+"
+    r"|(?P<scheme>(?:https?|rtsps?|wss?)://)[^/\s?#]+@"
+    r"|\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+",
+    re.I,
+)
+
+
+def redact_text(text: str) -> str:
+    """Mask known local tokens and common inline credentials before writing an export."""
+    for instance in CONFIG.get("instances", []):
+        token = instance.get("token")
+        if isinstance(token, str) and token:
+            text = text.replace(token, "[REDACTED]")
+
+    def replace(match: re.Match) -> str:
+        if match["scheme"]:
+            return match["scheme"] + "[REDACTED]@"
+        return (match["prefix"] or "") + "[REDACTED]"
+
+    return SENSITIVE_VALUE.sub(replace, text)
 
 
 def redact(value: Any) -> Any:
     if isinstance(value, dict):
-        return {key: "[REDACTED]" if SENSITIVE_KEY.search(str(key)) else redact(item) for key, item in value.items()}
+        result = {}
+        for key, item in value.items():
+            clean_key = redact_text(str(key))
+            if clean_key in result:
+                raise ValueError("Po skrytí údajů se překrývají názvy polí. Export byl zastaven.")
+            result[clean_key] = "[REDACTED]" if SENSITIVE_KEY.search(str(key)) else redact(item)
+        return result
     if isinstance(value, list):
         return [redact(item) for item in value]
     if isinstance(value, str):
-        return SENSITIVE_VALUE.sub(lambda match: match.group(1) + "[REDACTED]" if match.lastindex else "[REDACTED]", value)
+        return redact_text(value)
     return value
 
 
@@ -627,7 +656,7 @@ def export_dashboard_sanitized(args: dict[str, Any]) -> Any:
     root = Path(CONFIG.get("localExportRoot") or (Path.home() / "Documents" / "Codex" / "Home Assistant"))
     folder = root / "01-dashboards" / safe_name(str(item["name"])) / "exports"
     folder.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     path = folder / f"{safe_name(url_path or 'default')}-{stamp}-sanitized.json"
     path.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"status": "exported_sanitized", "instance": item["name"], "url_path": url_path,

@@ -1,5 +1,11 @@
 # Změny
 
+## 0.3.2
+
+- Export dashboardů skryje místní tokeny i ve volném textu, přihlašovací údaje v URL, cookies a identifikátory webhooků. Při kolizi názvů po skrytí údajů se export zastaví.
+- Klient při přesměrování REST požadavku nepředá přístupový token další adrese.
+- Názvy exportů obsahují mikrosekundy, aby se rychlé následující exporty vzájemně nepřepsaly.
+
 ## 0.3.1
 
 - Síťový zámek chrání i operace instancí bez automatického Tailscale.
